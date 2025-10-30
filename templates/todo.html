@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>待辦事項清單</title>
+<style>
+    body {
+        font-family: 'Helvetica Neue', sans-serif;
+        background-color: #f4f7fb;
+        margin: 0;
+        padding: 0;
+    }
+    .container {
+        max-width: 600px;
+        margin: 40px auto;
+        background: #fff;
+        border-radius: 10px;
+        padding: 20px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+    h1 {
+        text-align: center;
+        color: #333;
+    }
+    .todo-input {
+        display: flex;
+        margin-bottom: 20px;
+    }
+    .todo-input input {
+        flex: 1;
+        padding: 10px;
+        font-size: 16px;
+        border: 1px solid #ccc;
+        border-radius: 6px;
+    }
+    .todo-input button {
+        margin-left: 8px;
+        padding: 10px 15px;
+        background-color: #5c6bc0;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: background-color 0.3s ease;
+    }
+    .todo-input button:hover {
+        background-color: #3f51b5;
+    }
+    ul {
+        list-style: none;
+        padding: 0;
+    }
+    .todo-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px;
+        border-bottom: 1px solid #eee;
+        transition: background 0.3s ease;
+    }
+    .todo-item:hover {
+        background: #f9f9f9;
+    }
+    .todo-item.completed .text {
+        text-decoration: line-through;
+        color: #aaa;
+        opacity: 0.7;
+    }
+    .todo-item .left {
+        display: flex;
+        align-items: center;
+    }
+    .todo-item input[type="checkbox"] {
+        margin-right: 10px;
+    }
+    .todo-item button {
+        background: #ff4b5c;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        padding: 5px 8px;
+        cursor: pointer;
+        transition: background-color 0.3s ease;
+    }
+    .todo-item button:hover {
+        background-color: #f44336;
+    }
+    .filters {
+        text-align: center;
+        margin-top: 20px;
+    }
+    .filters button {
+        margin: 5px;
+        padding: 8px 12px;
+        border: none;
+        background: #ddd;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+    .filters button.active {
+        background: #5c6bc0;
+        color: white;
+    }
+    #item-count {
+        text-align: center;
+        margin-top: 15px;
+        color: #666;
+    }
+    #clear-completed {
+        display: block;
+        margin: 15px auto;
+        padding: 8px 14px;
+        background: #ff9800;
+        border: none;
+        color: white;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+    #clear-completed:hover {
+        background: #fb8c00;
+    }
+    .empty-state {
+        text-align: center;
+        color: #888;
+        margin-top: 20px;
+    }
+    @media (max-width: 480px) {
+        .container {
+            margin: 20px;
+            padding: 15px;
+        }
+    }
+</style>
+</head>
+<body>
+<div class="container">
+    <h1>待辦事項清單</h1>
+
+    <div class="todo-input">
+        <input type="text" id="new-todo" placeholder="輸入待辦事項..." />
+        <button id="add-btn">新增</button>
+    </div>
+
+    <ul id="todo-list"></ul>
+
+    <div class="empty-state" id="empty-state">目前沒有待辦事項</div>
+
+    <div class="filters">
+        <button id="filter-all" class="active">全部</button>
+        <button id="filter-active">進行中</button>
+        <button id="filter-completed">已完成</button>
+    </div>
+
+    <div id="item-count">
+        總項目數：<span id="total-count">0</span>　
+        未完成：<span id="incomplete-count">0</span>
+    </div>
+
+    <button id="clear-completed">清除已完成項目</button>
+</div>
+
+<script>
+class TodoApp {
+    constructor() {
+        this.todos = JSON.parse(localStorage.getItem('todos')) || [];
+        this.filter = 'all';
+        this.cacheDOM();
+        this.bindEvents();
+        this.render();
+    }
+
+    cacheDOM() {
+        this.input = document.getElementById('new-todo');
+        this.addBtn = document.getElementById('add-btn');
+        this.list = document.getElementById('todo-list');
+        this.emptyState = document.getElementById('empty-state');
+        this.totalCount = document.getElementById('total-count');
+        this.incompleteCount = document.getElementById('incomplete-count');
+        this.clearCompletedBtn = document.getElementById('clear-completed');
+        this.filterBtns = {
+            all: document.getElementById('filter-all'),
+            active: document.getElementById('filter-active'),
+            completed: document.getElementById('filter-completed')
+        };
+    }
+
+    bindEvents() {
+        this.addBtn.addEventListener('click', () => this.addTodo());
+        this.input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') this.addTodo();
+        });
+
+        Object.keys(this.filterBtns).forEach(f => {
+            this.filterBtns[f].addEventListener('click', () => this.setFilter(f));
+        });
+
+        this.clearCompletedBtn.addEventListener('click', () => this.clearCompleted());
+    }
+
+    addTodo() {
+        const text = this.input.value.trim();
+        if (!text) return;
+        const newTodo = { id: Date.now(), text, completed: false, createdAt: new Date().toISOString() };
+        this.todos.push(newTodo);
+        this.input.value = '';
+        this.save();
+        this.render();
+    }
+
+    toggleComplete(id) {
+        const todo = this.todos.find(t => t.id === id);
+        if (todo) todo.completed = !todo.completed;
+        this.save();
+        this.render();
+    }
+
+    deleteTodo(id) {
+        if (confirm('確定刪除此項目嗎？')) {
+            this.todos = this.todos.filter(t => t.id !== id);
+            this.save();
+            this.render();
+        }
+    }
+
+    editTodo(id, el, originalText) {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = originalText;
+        el.textContent = '';
+        el.appendChild(input);
+        input.focus();
+
+        const cancel = () => { el.textContent = originalText; };
+
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                const newText = input.value.trim();
+                if (newText) {
+                    const todo = this.todos.find(t => t.id === id);
+                    todo.text = newText;
+                    this.save();
+                    this.render();
+                } else cancel();
+            } else if (e.key === 'Escape') cancel();
+        });
+
+        input.addEventListener('blur', cancel);
+    }
+
+    clearCompleted() {
+        if (confirm('確定清除所有已完成項目嗎？')) {
+            this.todos = this.todos.filter(t => !t.completed);
+            this.save();
+            this.render();
+        }
+    }
+
+    setFilter(filter) {
+        this.filter = filter;
+        Object.keys(this.filterBtns).forEach(f => this.filterBtns[f].classList.remove('active'));
+        this.filterBtns[filter].classList.add('active');
+        this.render();
+    }
+
+    save() {
+        localStorage.setItem('todos', JSON.stringify(this.todos));
+    }
+
+    render() {
+        this.list.innerHTML = '';
+        let filtered = this.todos;
+        if (this.filter === 'active') filtered = this.todos.filter(t => !t.completed);
+        if (this.filter === 'completed') filtered = this.todos.filter(t => t.completed);
+
+        if (filtered.length === 0) {
+            this.emptyState.style.display = 'block';
+        } else {
+            this.emptyState.style.display = 'none';
+            filtered.forEach(todo => {
+                const li = document.createElement('li');
+                li.className = 'todo-item' + (todo.completed ? ' completed' : '');
+                li.innerHTML = `
+                    <div class="left">
+                        <input type="checkbox" ${todo.completed ? 'checked' : ''}>
+                        <span class="text">${todo.text}</span>
+                    </div>
+                    <button>刪除</button>
+                `;
+                li.querySelector('input').addEventListener('change', () => this.toggleComplete(todo.id));
+                li.querySelector('button').addEventListener('click', () => this.deleteTodo(todo.id));
+                li.querySelector('.text').addEventListener('dblclick', (e) => this.editTodo(todo.id, e.target, todo.text));
+                this.list.appendChild(li);
+            });
+        }
+
+        this.totalCount.textContent = this.todos.length;
+        this.incompleteCount.textContent = this.todos.filter(t => !t.completed).length;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => new TodoApp());
+</script>
+</body>
+</html>
